@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "TaskList": {
+      "title": "TaskList",
+      "description": "A user-owned organizational list or category for grouping tasks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the list owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the task list."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["slate", "blue", "emerald", "amber", "rose"],
+          "description": "Color identifier for the list."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the list was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the list was last updated."
+        }
+      },
+      "required": ["ownerId", "name", "color", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A single to-do item with completion state, priority, due date, notes, and review details.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the task owner."
+        },
+        "listId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the parent list ('inbox' or a TaskList document ID)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Short, actionable title of the task."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "Optional detailed notes or acceptance criteria for the task."
+        },
+        "reviewNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Notes recorded while reviewing the task."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "description": "Priority level of the task."
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional due date formatted as YYYY-MM-DD or empty string."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task has been ticked as completed."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when completed, or null if not completed."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last reviewed, or null if not yet reviewed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "listId",
+        "title",
+        "notes",
+        "reviewNotes",
+        "priority",
+        "dueDate",
+        "completed",
+        "completedAt",
+        "reviewedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/lists/{listId}": {
+      "schema": {
+        "$ref": "#/entities/TaskList"
+      },
+      "description": "User-owned task lists used to organize to-do items."
+    },
+    "/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/Task"
+      },
+      "description": "User-owned to-do tasks with completion, edit, and review metadata."
+    }
+  }
+}

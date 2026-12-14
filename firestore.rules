@@ -1,0 +1,132 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasValidListReference(listId) {
+      return listId == 'inbox' || (
+        exists(/databases/$(database)/documents/lists/$(listId)) &&
+        get(/databases/$(database)/documents/lists/$(listId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function isValidTaskList(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'color', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.color in ['slate', 'blue', 'emerald', 'amber', 'rose'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'ownerId', 'listId', 'title', 'notes', 'reviewNotes',
+          'priority', 'dueDate', 'completed', 'completedAt',
+          'reviewedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'listId', 'title', 'notes', 'reviewNotes',
+          'priority', 'dueDate', 'completed', 'completedAt',
+          'reviewedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.listId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.reviewNotes is string && data.reviewNotes.size() <= 1000 &&
+        data.priority in ['low', 'medium', 'high'] &&
+        data.dueDate is string && data.dueDate.size() <= 10 && data.dueDate.matches('^$|^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.completed is bool &&
+        (data.completed ? data.completedAt is timestamp : data.completedAt == null) &&
+        (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /lists/{listId} {
+      allow get: if isSignedIn() && isValidId(listId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isEmailVerified() &&
+        isValidId(listId) &&
+        isValidTaskList(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isEmailVerified() &&
+        isValidId(listId) &&
+        isValidTaskList(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']);
+      allow delete: if isEmailVerified() && isValidId(listId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isEmailVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().completed ? incoming().completedAt == request.time : incoming().completedAt == null) &&
+        (incoming().reviewedAt == null || incoming().reviewedAt == request.time) &&
+        hasValidListReference(incoming().listId);
+      allow update: if isEmailVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt']) &&
+            (incoming().completed ? incoming().completedAt == request.time : incoming().completedAt == null)
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'priority', 'dueDate', 'listId', 'updatedAt']) &&
+            (incoming().listId == existing().listId || hasValidListReference(incoming().listId))
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewNotes', 'reviewedAt', 'priority', 'dueDate', 'notes', 'updatedAt']) &&
+            incoming().reviewedAt == request.time
+          )
+        );
+      allow delete: if isEmailVerified() &&
+        isValidId(taskId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().completed == false;
+    }
+  }
+}
